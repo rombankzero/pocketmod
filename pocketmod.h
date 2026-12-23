@@ -574,6 +574,12 @@ static void _pocketmod_render_channel(pocketmod_context *c,
     const int loop_end = loop_length > 2 ? loop_start + loop_length : 0xffffff;
     const float sample_end = 1 + _pocketmod_min(loop_end, sample->length);
 
+    /* A sample with no data has nothing to mix (a note can still select an
+       empty sample slot), and the clamps below would underflow for it. */
+    if (sample->length <= 0) {
+        return;
+    }
+
     /* Calculate left/right levels */
     const float volume = chan->real_volume / (float) (128 * 64 * 4);
     const float level_l = volume * (1.0f - chan->balance / 255.0f);
@@ -590,10 +596,19 @@ static void _pocketmod_render_channel(pocketmod_context *c,
         /* Resample and write 'num' samples */
         for (i = 0; i < num; i++) {
             int x0 = chan->position;
+
+            /* sample_end adds one past the sample, so x0 can reach
+               sample->length here; clamp so the read stays in bounds. */
+            if (x0 >= sample->length) {
+                x0 = sample->length - 1;
+            }
 #ifdef POCKETMOD_NO_INTERPOLATION
             float s = sample->data[x0];
 #else
             int x1 = x0 + 1 - loop_length * (x0 + 1 >= loop_end);
+            if (x1 >= sample->length) {
+                x1 = sample->length - 1;
+            }
             float t = chan->position - x0;
             float s = (1.0f - t) * sample->data[x0] + t * sample->data[x1];
 #endif
